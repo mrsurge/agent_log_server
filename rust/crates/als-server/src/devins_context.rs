@@ -3,11 +3,13 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::Value;
 use std::{
     env, fs,
+    io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     process::Command,
 };
 
 const REPO_MEMORY_FILENAME: &str = ".repo_memory.md";
+const REPO_MEMORY_TAIL_CHARS: usize = 40_000;
 const TEMPLATE_FILENAME: &str = "DEVELOPER_MESSAGE_TEMPLATE.md";
 
 pub fn build_devins_context(
@@ -113,17 +115,58 @@ fn load_repo_memory_snapshot(start: &PathBuf) -> Result<RepoMemorySnapshot> {
         });
     }
 
-    let text = fs::read_to_string(&memory_path)
-        .with_context(|| format!("failed to read repo memory {}", memory_path.display()))?
-        .trim()
-        .to_owned();
+    let (text, truncated) = read_repo_memory_tail(&memory_path)
+        .with_context(|| format!("failed to read repo memory {}", memory_path.display()))?;
     Ok(RepoMemorySnapshot {
         repo_root: Some(repo_root),
         repo_memory_path: Some(memory_path),
         exists: true,
-        truncated: false,
+        truncated,
         content: (!text.is_empty()).then_some(text),
     })
+}
+
+fn read_repo_memory_tail(path: &Path) -> Result<(String, bool)> {
+    // UTF-8 uses at most four bytes per character. Read one extra code point
+    // so the cutoff can distinguish a line start from a partial line.
+    const WINDOW: u64 = ((REPO_MEMORY_TAIL_CHARS + 1) * 4) as u64;
+    let mut file = fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    let start = size.saturating_sub(WINDOW);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.take(size - start).read_to_end(&mut bytes)?;
+    let skip = if start == 0 {
+        0
+    } else {
+        bytes
+            .iter()
+            .take(3)
+            .take_while(|byte| **byte & 0xc0 == 0x80)
+            .count()
+    };
+    let text = std::str::from_utf8(&bytes[skip..])?;
+    let cutoff = text.char_indices().rev().nth(REPO_MEMORY_TAIL_CHARS);
+    if start == 0 && cutoff.is_none() {
+        return Ok((text.trim().to_owned(), false));
+    }
+    let tail = match cutoff {
+        Some((index, '\n')) => &text[index + 1..],
+        Some((index, _)) => text[index..].split_once('\n').map_or("", |(_, rest)| rest),
+        None => "",
+    };
+    let notice = format!(
+        "Repo memory was truncated. Only the latest entries are included below. You do not need to read the omitted entries. If you need an older detail, search for it in `{}`.",
+        std::path::absolute(path)?.display()
+    );
+    Ok((
+        if tail.trim().is_empty() {
+            notice
+        } else {
+            format!("{notice}\n\n{}", tail.trim())
+        },
+        true,
+    ))
 }
 
 fn detect_repo_memory_root(start: &Path) -> PathBuf {
@@ -336,6 +379,41 @@ mod tests {
         assert_eq!(logical.as_deref(), Some(nested.as_path()));
         let snapshot = load_repo_memory_snapshot(&logical.unwrap()).unwrap();
         assert_eq!(snapshot.content.as_deref(), Some("Memory"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn repo_memory_tail_keeps_only_whole_lines_and_reports_the_path() {
+        let root = test_root("tail");
+        fs::create_dir(&root).unwrap();
+        let path = root.join(REPO_MEMORY_FILENAME);
+        let old = "🦀".repeat(50_000);
+        let input = format!("{old}\r\nlatest entry\nlast line");
+        fs::write(&path, &input).unwrap();
+        let snapshot = load_repo_memory_snapshot(&root).unwrap();
+        let excerpt = snapshot.content.unwrap();
+        assert!(snapshot.truncated);
+        assert!(excerpt.contains(&format!("`{}`", path.display())));
+        assert!(excerpt.ends_with("\n\nlatest entry\nlast line"));
+        assert!(!excerpt.contains('🦀'));
+        assert_eq!(fs::read_to_string(&path).unwrap(), input);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn repo_memory_tail_handles_exact_cutoffs_and_overlong_lines() {
+        let root = test_root("tail-cutoff");
+        fs::create_dir(&root).unwrap();
+        let path = root.join(REPO_MEMORY_FILENAME);
+        let line = "é".repeat(REPO_MEMORY_TAIL_CHARS);
+        fs::write(&path, &line).unwrap();
+        assert_eq!(read_repo_memory_tail(&path).unwrap(), (line.clone(), false));
+        fs::write(&path, format!("old\n{line}")).unwrap();
+        let (excerpt, truncated) = read_repo_memory_tail(&path).unwrap();
+        assert!(truncated && excerpt.ends_with(&format!("\n\n{line}")));
+        fs::write(&path, format!("é{line}")).unwrap();
+        let (excerpt, truncated) = read_repo_memory_tail(&path).unwrap();
+        assert!(truncated && !excerpt.contains('é'));
         fs::remove_dir_all(root).unwrap();
     }
 }
