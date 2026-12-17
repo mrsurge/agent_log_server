@@ -741,6 +741,13 @@ impl ConversationStore {
         Ok(rows)
     }
 
+    pub(crate) fn transcript_reader(&self, id: &str) -> Result<BufReader<fs::File>> {
+        validate_safe_conversation_id(id)?;
+        let path = self.conversation_dir_unlocked(id).join("transcript.jsonl");
+        let file = fs::File::open(path)?;
+        Ok(BufReader::new(file))
+    }
+
     pub fn read_transcript(&self, conversation_id: &str) -> Result<Vec<Value>> {
         let _guard = self
             .lock

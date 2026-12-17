@@ -154,6 +154,13 @@ async fn dispatch_rpc(
     }
 
     match request.method.as_str() {
+        "conversation.download" => {
+            let request = serde_json::from_value(Value::Object(request.params))
+                .map_err(|_| rpc_error(-32602, "Invalid download request"))?;
+            tokio::task::spawn_blocking(move || crate::downloads::issue(&state, request))
+                .await.map_err(|_| rpc_error(-32603, "Download unavailable"))?
+                .map_err(|_| rpc_error(-32602, "Not a downloadable assistant file in the active project or allowed roots"))
+        }
         "conversation.shell.output.window" => state.shell_outputs.window(&Value::Object(request.params)).map_err(internal_error),
         METHOD_LIST => conversation_list(&state),
         METHOD_GET => conversation_get(&state, &request.params),

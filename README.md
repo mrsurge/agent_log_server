@@ -114,6 +114,28 @@ For detailed documentation, see [CODEX_APP_SERVER_EXTENSION.md](./CODEX_APP_SERV
 
 ---
 
+## Downloading files from assistant replies
+
+An absolute Markdown file link in a completed assistant message keeps its
+editor action. Click the adjacent download arrow to save the file, or
+right-click/hold that arrow to copy a temporary HTTP link. A link grants
+anyone who can reach that ALS origin access to the file for up to ten minutes.
+It stops working on server restart, eviction, or if the file is replaced.
+Copied links use the current browser origin, which can be a local TE2 relay.
+
+Files must exist on the **ALS host** and resolve inside the active TE2 project
+(otherwise the standalone server's working directory) or an explicitly allowed
+directory. For example, set this before starting ALS to allow release outputs:
+
+```sh
+export ALS_DOWNLOAD_ROOTS=/mnt/vdb/electromux-workspace/evidence
+```
+
+Use absolute directories separated by the OS path separator. Only allow
+directories you trust ALS clients to access. Transcript matching is not user
+authentication: keep the server behind the same trusted access boundary as
+the conversation and shell APIs. Source-line references are not downloads.
+
 ## Agent Chat Log API
 
 The server also provides a simple REST + HTML "chat log" for coordinating multiple agents.

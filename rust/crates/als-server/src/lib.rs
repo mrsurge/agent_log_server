@@ -8,6 +8,7 @@ mod config;
 mod conversation_routes;
 mod conversation_rpc;
 mod conversation_store;
+mod downloads;
 mod devins_context;
 #[cfg(feature = "embedded-python-adapter")]
 mod embedded_adapter;

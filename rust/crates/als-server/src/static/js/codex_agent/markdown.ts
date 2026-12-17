@@ -219,6 +219,79 @@ function isLikelyFilePath(rawHref: string): boolean {
   return true;
 }
 
+export function attachAssistantDownloads(row: HTMLElement, issue: (path: string) => Promise<string>): void {
+  if (row.dataset.messageRole !== 'assistant') return;
+  for (const anchor of Array.from(row.querySelectorAll<HTMLAnchorElement>('.message-body .markdown-body a[href]'))) {
+    const href = anchor.getAttribute('href') || '';
+    if (anchor.dataset.downloadBound || !/^(?:file:\/\/)?\/(?!\/)/.test(href) || /[?#]/.test(href)) continue;
+    const path = decodePathLikeHref(href.replace(/^file:\/\//, ''));
+    if (!path || path.endsWith('/') || parseLineColumnSuffix(path)) continue;
+    anchor.dataset.downloadBound = '1';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'als-download';
+    button.title = 'Download ' + path + ' · Right-click or hold to copy a 10-minute link';
+    button.setAttribute('aria-label', button.title);
+    button.innerHTML = '<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>';
+    const status = document.createElement('span');
+    status.className = 'als-download-status';
+    status.setAttribute('role', 'status');
+    anchor.after(button, status);
+    let suppressClick = 0;
+    let reset: number | undefined;
+    async function activate(copy: boolean): Promise<void> {
+      if (button.disabled) return;
+      button.disabled = true;
+      window.clearTimeout(reset);
+      status.textContent = ' Checking…';
+      try {
+        const url = await issue(path);
+        if (!row.isConnected) return;
+        if (copy && await copyTextToClipboard(url)) {
+          status.textContent = ' Link copied (10 min)';
+        } else {
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = path.slice(path.lastIndexOf('/') + 1);
+          link.textContent = ' Download (10 min)';
+          link.addEventListener('click', event => event.stopPropagation());
+          status.replaceChildren(link);
+          if (!copy) {
+            link.click();
+            status.textContent = '';
+          } else return;
+        }
+      } catch (error) {
+        status.textContent = ' ' + (error instanceof Error ? error.message : 'Download unavailable');
+      } finally {
+        button.disabled = false;
+      }
+      reset = window.setTimeout(() => { status.textContent = ''; }, 5000);
+    }
+    let hold: number | undefined;
+    const cancelHold = () => window.clearTimeout(hold);
+    function copyLink(): void {
+      cancelHold();
+      if (Date.now() < suppressClick) return;
+      suppressClick = Date.now() + 900;
+      void activate(true);
+    }
+    button.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch') hold = window.setTimeout(copyLink, 550);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, cancelHold);
+    button.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      copyLink();
+    });
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      if (Date.now() >= suppressClick) void activate(false);
+    });
+  }
+}
+
 function bindMarkdownLinkRouting(container: HTMLElement | null | undefined): void {
   if (!container || container.dataset.markdownLinkRoutingBound === 'true') return;
   container.dataset.markdownLinkRoutingBound = 'true';

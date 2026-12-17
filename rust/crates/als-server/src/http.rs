@@ -31,6 +31,7 @@ pub fn build_router(state: AppState) -> anyhow::Result<(Router, SocketIo)> {
             .merge(static_assets::routes(&state.config.roots.static_dir))
             .merge(agent_log::routes())
             .merge(conversation_routes::routes())
+            .route("/api/downloads/{token}", get(crate::downloads::serve))
             .merge(extension_routes::routes())
             .merge(transcript_stream::routes())
             .route("/api/health", get(health))

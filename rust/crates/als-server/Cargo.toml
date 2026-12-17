@@ -16,6 +16,9 @@ flate2.workspace = true
 ferrous_framework.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
+percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
+tokio-util = { version = "0.7", features = ["io"] }
 git2.workspace = true
 regex.workspace = true
 rmp-serde.workspace = true
@@ -28,3 +31,6 @@ tokio.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
