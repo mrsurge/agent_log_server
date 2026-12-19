@@ -2652,24 +2652,22 @@ textarea {
 }
 
 /* Markdown body styles (streaming-markdown) */
-.markdown-body .als-download {
+.markdown-body .als-download:not([hidden]) {
   display: inline-flex;
   vertical-align: middle;
   align-items: center;
   justify-content: center;
   margin-inline-start: .25em;
   padding: .22em;
-  color: inherit;
+  text-decoration: underline;
   border: 0;
   border-radius: 4px;
   background: transparent;
   cursor: pointer;
-  touch-action: manipulation;
 }
 .markdown-body .als-download:is(:hover, :focus-visible) {
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
-.als-download-status { font-size: .85em; overflow-wrap: anywhere; }
 
 .markdown-body {
   font-size: 13px;

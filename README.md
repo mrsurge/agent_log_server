@@ -117,8 +117,9 @@ For detailed documentation, see [CODEX_APP_SERVER_EXTENSION.md](./CODEX_APP_SERV
 ## Downloading files from assistant replies
 
 An absolute Markdown file link in a completed assistant message keeps its
-editor action. Click the adjacent download arrow to save the file, or
-right-click/hold that arrow to copy a temporary HTTP link. A link grants
+editor action. Use the adjacent **Download** link to save the file on the
+client, or use the browser’s link menu to copy its temporary URL. ALS
+requests links as messages enter view and refreshes visible links. A URL grants
 anyone who can reach that ALS origin access to the file for up to ten minutes.
 It stops working on server restart, eviction, or if the file is replaced.
 Copied links use the current browser origin, which can be a local TE2 relay.

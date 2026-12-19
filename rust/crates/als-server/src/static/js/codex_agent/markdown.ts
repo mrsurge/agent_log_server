@@ -227,68 +227,49 @@ export function attachAssistantDownloads(row: HTMLElement, issue: (path: string)
     const path = decodePathLikeHref(href.replace(/^file:\/\//, ''));
     if (!path || path.endsWith('/') || parseLineColumnSuffix(path)) continue;
     anchor.dataset.downloadBound = '1';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'als-download';
-    button.title = 'Download ' + path + ' · Right-click or hold to copy a 10-minute link';
-    button.setAttribute('aria-label', button.title);
-    button.innerHTML = '<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>';
-    const status = document.createElement('span');
-    status.className = 'als-download-status';
-    status.setAttribute('role', 'status');
-    anchor.after(button, status);
-    let suppressClick = 0;
-    let reset: number | undefined;
-    async function activate(copy: boolean): Promise<void> {
-      if (button.disabled) return;
-      button.disabled = true;
-      window.clearTimeout(reset);
-      status.textContent = ' Checking…';
+    const link = document.createElement('a');
+    link.className = 'als-download';
+    link.download = path.slice(path.lastIndexOf('/') + 1);
+    link.textContent = 'Download';
+    link.title = 'Download ' + path;
+    link.hidden = true;
+    anchor.after(link);
+
+    // Observe the original link, not the initially hidden download. Keep
+    // browser gestures synchronous: no RPC, popup or synthetic click on tap.
+    let visible = false;
+    let pending = false;
+    let refreshAt = 0;
+    let timer: number | undefined;
+    async function refresh(): Promise<void> {
+      if (!visible || pending || !anchor.isConnected) return;
+      const delay = refreshAt - Date.now();
+      if (delay > 0) {
+        timer = window.setTimeout(refresh, delay);
+        return;
+      }
+      pending = true;
       try {
         const url = await issue(path);
-        if (!row.isConnected) return;
-        if (copy && await copyTextToClipboard(url)) {
-          status.textContent = ' Link copied (10 min)';
-        } else {
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = path.slice(path.lastIndexOf('/') + 1);
-          link.textContent = ' Download (10 min)';
-          link.addEventListener('click', event => event.stopPropagation());
-          status.replaceChildren(link);
-          if (!copy) {
-            link.click();
-            status.textContent = '';
-          } else return;
-        }
-      } catch (error) {
-        status.textContent = ' ' + (error instanceof Error ? error.message : 'Download unavailable');
+        link.href = url;
+        link.hidden = false;
+        refreshAt = Date.now() + 8 * 60_000;
+      } catch {
+        // A directory, missing file or out-of-scope path stays an editor link.
+        link.removeAttribute('href');
+        link.hidden = true;
+        refreshAt = Date.now() + 60_000;
       } finally {
-        button.disabled = false;
+        pending = false;
+        if (visible && anchor.isConnected) timer = window.setTimeout(refresh, refreshAt - Date.now());
       }
-      reset = window.setTimeout(() => { status.textContent = ''; }, 5000);
     }
-    let hold: number | undefined;
-    const cancelHold = () => window.clearTimeout(hold);
-    function copyLink(): void {
-      cancelHold();
-      if (Date.now() < suppressClick) return;
-      suppressClick = Date.now() + 900;
-      void activate(true);
-    }
-    button.addEventListener('pointerdown', event => {
-      if (event.pointerType === 'touch') hold = window.setTimeout(copyLink, 550);
+    const observer = new IntersectionObserver(entries => {
+      visible = entries[entries.length - 1]?.isIntersecting === true;
+      window.clearTimeout(timer);
+      if (visible) void refresh();
     });
-    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, cancelHold);
-    button.addEventListener('contextmenu', event => {
-      event.preventDefault();
-      event.stopPropagation();
-      copyLink();
-    });
-    button.addEventListener('click', event => {
-      event.stopPropagation();
-      if (Date.now() >= suppressClick) void activate(false);
-    });
+    observer.observe(anchor);
   }
 }
 
@@ -300,6 +281,7 @@ function bindMarkdownLinkRouting(container: HTMLElement | null | undefined): voi
     if (!(target instanceof Element)) return;
     const anchor = target.closest('a[href]');
     if (!(anchor instanceof HTMLAnchorElement) || !container.contains(anchor)) return;
+    if (anchor.matches('a.als-download[download]')) return;
     const rawHref = normalizeMarkdownHref(anchor.getAttribute('href'));
     if (!rawHref) return;
 
