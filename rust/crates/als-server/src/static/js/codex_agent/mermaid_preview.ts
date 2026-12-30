@@ -42,8 +42,9 @@ async function renderPreview(pre: HTMLElement, source: string): Promise<void> {
 }
 
 async function expandDiagram(svg: string): Promise<void> {
-  const [{ configure, enhanceMermaidDiagrams, cleanupMermaidEnhancements }, { default: css }] =
-    await Promise.all([import('@mostlylucid/mermaid-enhancements/min'), import('@mostlylucid/mermaid-enhancements/styles.css')]);
+  const [{ configure, enhanceMermaidDiagrams, cleanupMermaidEnhancements }, { default: css }, { default: svgPanZoom }] =
+    await Promise.all([import('@mostlylucid/mermaid-enhancements/min'), import('@mostlylucid/mermaid-enhancements/styles.css'),
+      import('svg-pan-zoom')]);
   if (expanded) return;
   const dialog = document.createElement('dialog');
   dialog.setAttribute('aria-label', 'Mermaid diagram');
@@ -59,6 +60,7 @@ async function expandDiagram(svg: string): Promise<void> {
   diagram.style.touchAction = 'none';
   diagram.innerHTML = svg;
   const element = diagram.querySelector('svg');
+  let panZoom: ReturnType<typeof svgPanZoom> | undefined;
   if (element) {
     element.setAttribute('height', '100%');
     let distance = 0;
@@ -68,16 +70,17 @@ async function expandDiagram(svg: string): Promise<void> {
       const next = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
       if (event.cancelable) event.preventDefault();
       event.stopImmediatePropagation();
-      if (event.type === 'touchmove' && distance && next) {
-        element.dispatchEvent(new WheelEvent('wheel', {
-          bubbles: true, cancelable: true, deltaY: -100 * Math.log(next / distance),
-          clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2,
-        }));
+      const matrix = element.getScreenCTM();
+      if (event.type === 'touchmove' && distance && next && matrix) {
+        const point = element.createSVGPoint();
+        point.x = (a.clientX + b.clientX) / 2;
+        point.y = (a.clientY + b.clientY) / 2;
+        panZoom?.zoomAtPointBy(next / distance, point.matrixTransform(matrix.inverse()));
       }
       distance = next;
     };
     for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) {
-      element.addEventListener(type, pinch, { capture: true, passive: false });
+      diagram.addEventListener(type, pinch, { capture: true, passive: false });
     }
   }
   const styles = document.createElement('style');
@@ -107,7 +110,12 @@ async function expandDiagram(svg: string): Promise<void> {
     height = next.height;
     cancelAnimationFrame(refit);
     refit = requestAnimationFrame(() => {
-      if (dialog.open) enhanceMermaidDiagrams();
+      if (!dialog.open || !element) return;
+      if (panZoom) panZoom.resize().fit().center();
+      else {
+        enhanceMermaidDiagrams();
+        panZoom = svgPanZoom(element);
+      }
     });
   });
   dialog.addEventListener('close', () => {
