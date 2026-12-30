@@ -382,6 +382,9 @@ function normalizeFenceLanguage(lang: unknown): string {
 function renderHighlightedFenceHtml(source: unknown, lang: unknown): string {
   const normalizedSource = source == null ? '' : String(source);
   const requestedLang = normalizeFenceLanguage(lang);
+  if (requestedLang === 'mermaid') {
+    return `<pre><code class="language-mermaid">${escapeHtmlText(normalizedSource)}</code></pre>`;
+  }
   if (typeof hljs === 'undefined') {
     const languageClass = requestedLang ? ` language-${requestedLang}` : '';
     return `<pre><code class="hljs${languageClass}">${escapeHtmlText(normalizedSource)}</code></pre>`;

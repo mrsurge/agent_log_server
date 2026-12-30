@@ -13,7 +13,7 @@ export function attachMermaidPreviews(row: HTMLElement): void {
 
 async function renderPreview(pre: HTMLElement, source: string): Promise<void> {
   const { default: mermaid } = await import('mermaid');
-  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
+  mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict', suppressErrorRendering: true,
     flowchart: { htmlLabels: false }, maxTextSize: 32_000 });
   const id = `als-mermaid-${++nextId}`;
   const { svg } = await mermaid.render(id, source);
@@ -23,7 +23,7 @@ async function renderPreview(pre: HTMLElement, source: string): Promise<void> {
   const open = document.createElement('button');
   open.type = 'button';
   open.setAttribute('aria-label', 'Expand Mermaid diagram');
-  open.style.cssText = 'display:block;width:100%;padding:0.5em;background:#fff;cursor:zoom-in';
+  open.style.cssText = 'display:block;width:100%;padding:0.5em;background:#161b22;cursor:zoom-in';
   const image = document.createElement('img');
   image.alt = 'Mermaid diagram';
   image.style.cssText = 'display:block;max-width:100%;max-height:18rem;margin:auto';
@@ -47,7 +47,8 @@ async function expandDiagram(svg: string): Promise<void> {
   if (expanded) return;
   const dialog = document.createElement('dialog');
   dialog.setAttribute('aria-label', 'Mermaid diagram');
-  dialog.style.cssText = 'width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;background:white;color:black';
+  dialog.className = 'als-mermaid-expanded';
+  dialog.style.cssText = 'position:fixed;inset:0;margin:0;width:100dvw;height:100dvh;max-width:none;max-height:none;box-sizing:border-box;background:#161b22;color:#e6edf3;grid-template-rows:auto minmax(0,1fr);overflow:hidden';
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = 'Close diagram';
@@ -55,7 +56,7 @@ async function expandDiagram(svg: string): Promise<void> {
   const diagram = document.createElement('div');
   diagram.className = 'mermaid';
   diagram.dataset.processed = 'true';
-  diagram.style.cssText = 'height:calc(100% - 3rem);touch-action:none';
+  diagram.style.touchAction = 'none';
   diagram.innerHTML = svg;
   const element = diagram.querySelector('svg');
   if (element) {
@@ -80,11 +81,38 @@ async function expandDiagram(svg: string): Promise<void> {
     }
   }
   const styles = document.createElement('style');
-  styles.textContent = css;
+  styles.textContent = css + `
+    .als-mermaid-expanded[open] { display: grid; }
+    .als-mermaid-expanded .mermaid-wrapper,
+    .als-mermaid-expanded .mermaid {
+      box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0;
+      padding: 0; margin: 0; overflow: hidden; background: transparent;
+    }
+    .als-mermaid-expanded .mermaid svg {
+      width: 100% !important; height: 100% !important; min-height: 0;
+      max-width: none !important; max-height: none !important; display: block;
+    }
+  `;
   dialog.append(styles, close, diagram);
   document.body.append(dialog);
   expanded = dialog;
+  let refit = 0;
+  let width = 0;
+  let height = 0;
+  const observer = new ResizeObserver(([entry]) => {
+    if (!entry || !dialog.open) return;
+    const next = entry.contentRect;
+    if (!next.width || !next.height || (width === next.width && height === next.height)) return;
+    width = next.width;
+    height = next.height;
+    cancelAnimationFrame(refit);
+    refit = requestAnimationFrame(() => {
+      if (dialog.open) enhanceMermaidDiagrams();
+    });
+  });
   dialog.addEventListener('close', () => {
+    observer.disconnect();
+    cancelAnimationFrame(refit);
     if (expanded === dialog) {
       cleanupMermaidEnhancements();
       expanded = undefined;
@@ -93,5 +121,5 @@ async function expandDiagram(svg: string): Promise<void> {
   }, { once: true });
   dialog.showModal();
   configure({ controls: { fullscreen: false, export: false, zoomIn: false, zoomOut: false, reset: false } });
-  enhanceMermaidDiagrams();
+  observer.observe(diagram);
 }
