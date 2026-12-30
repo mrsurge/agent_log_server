@@ -1,0 +1,97 @@
+let nextId = 0;
+let expanded: HTMLDialogElement | undefined;
+
+export function attachMermaidPreviews(row: HTMLElement): void {
+  for (const code of Array.from(row.querySelectorAll<HTMLElement>('pre > code.language-mermaid'))) {
+    const pre = code.parentElement;
+    const source = code.textContent ?? '';
+    if (!pre || pre.dataset.mermaidPreview || !source.trim() || source.length > 32_000) continue;
+    pre.dataset.mermaidPreview = 'pending';
+    void renderPreview(pre, source).catch(() => { pre.dataset.mermaidPreview = 'source'; });
+  }
+}
+
+async function renderPreview(pre: HTMLElement, source: string): Promise<void> {
+  const { default: mermaid } = await import('mermaid');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
+    flowchart: { htmlLabels: false }, maxTextSize: 32_000 });
+  const id = `als-mermaid-${++nextId}`;
+  const { svg } = await mermaid.render(id, source);
+  if (!pre.parentElement) return;
+  const card = document.createElement('figure');
+  card.style.margin = '0.5em 0';
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.setAttribute('aria-label', 'Expand Mermaid diagram');
+  open.style.cssText = 'display:block;width:100%;padding:0.5em;background:#fff;cursor:zoom-in';
+  const image = document.createElement('img');
+  image.alt = 'Mermaid diagram';
+  image.style.cssText = 'display:block;max-width:100%;max-height:18rem;margin:auto';
+  image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  open.append(image);
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'View Mermaid source';
+  details.append(summary);
+  pre.replaceWith(card);
+  details.append(pre);
+  card.append(open, details);
+  open.addEventListener('click', () => {
+    void expandDiagram(svg).catch(() => { details.open = true; });
+  });
+}
+
+async function expandDiagram(svg: string): Promise<void> {
+  const [{ configure, enhanceMermaidDiagrams, cleanupMermaidEnhancements }, { default: css }] =
+    await Promise.all([import('@mostlylucid/mermaid-enhancements/min'), import('@mostlylucid/mermaid-enhancements/styles.css')]);
+  if (expanded) return;
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('aria-label', 'Mermaid diagram');
+  dialog.style.cssText = 'width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;background:white;color:black';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close diagram';
+  close.addEventListener('click', () => dialog.close());
+  const diagram = document.createElement('div');
+  diagram.className = 'mermaid';
+  diagram.dataset.processed = 'true';
+  diagram.style.cssText = 'height:calc(100% - 3rem);touch-action:none';
+  diagram.innerHTML = svg;
+  const element = diagram.querySelector('svg');
+  if (element) {
+    element.setAttribute('height', '100%');
+    let distance = 0;
+    const pinch = (event: TouchEvent) => {
+      if (event.touches.length !== 2) { distance = 0; return; }
+      const [a, b] = [event.touches[0], event.touches[1]];
+      const next = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (event.cancelable) event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.type === 'touchmove' && distance && next) {
+        element.dispatchEvent(new WheelEvent('wheel', {
+          bubbles: true, cancelable: true, deltaY: -100 * Math.log(next / distance),
+          clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2,
+        }));
+      }
+      distance = next;
+    };
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) {
+      element.addEventListener(type, pinch, { capture: true, passive: false });
+    }
+  }
+  const styles = document.createElement('style');
+  styles.textContent = css;
+  dialog.append(styles, close, diagram);
+  document.body.append(dialog);
+  expanded = dialog;
+  dialog.addEventListener('close', () => {
+    if (expanded === dialog) {
+      cleanupMermaidEnhancements();
+      expanded = undefined;
+    }
+    dialog.remove();
+  }, { once: true });
+  dialog.showModal();
+  configure({ controls: { fullscreen: false, export: false, zoomIn: false, zoomOut: false, reset: false } });
+  enhanceMermaidDiagrams();
+}

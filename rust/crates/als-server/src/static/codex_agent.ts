@@ -1773,6 +1773,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function finalizeMessageCard(row: HTMLElement, text: string): void {
+    if (row.dataset.messageRole === 'assistant' && row.querySelector('pre > code.language-mermaid')) {
+      void import('./js/codex_agent/mermaid_preview.ts').then(({ attachMermaidPreviews }) => attachMermaidPreviews(row));
+    }
     attachAssistantDownloads(row, async path => {
       const id = clientConversationId || conversationMeta?.conversation_id;
       if (!id) throw new Error('No active conversation');

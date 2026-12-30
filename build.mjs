@@ -140,15 +140,30 @@ const codexAgent = {
   entryPoints: ['rust/crates/als-server/src/static/codex_agent.ts'],
   outfile: 'rust/crates/als-server/src/static/dist/codex_agent.js',
   format: 'esm',
+  plugins: [{
+    name: 'lazy-mermaid-preview',
+    setup(build) {
+      build.onResolve({ filter: /\/mermaid_preview\.ts$/ }, () => ({
+        path: './mermaid_preview.js', external: true,
+      }));
+    },
+  }],
+};
+
+const mermaidPreview = {
+  ...common,
+  entryPoints: [join(staticDir, 'js/codex_agent/mermaid_preview.ts')],
+  outfile: join(distDir, 'mermaid_preview.js'),
+  format: 'esm',
 };
 
 await prepareVendorAssets();
 
 if (isWatch) {
-  const ctx = await esbuild.context(codexAgent);
-  await ctx.watch();
+  const contexts = await Promise.all([codexAgent, mermaidPreview].map(options => esbuild.context(options)));
+  await Promise.all(contexts.map(context => context.watch()));
   console.log('[build] watching…');
 } else {
-  await esbuild.build(codexAgent);
+  await Promise.all([codexAgent, mermaidPreview].map(options => esbuild.build(options)));
   stripGeneratedTrailingWhitespace(codexAgent.outfile);
 }
