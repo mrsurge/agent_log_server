@@ -9,7 +9,7 @@ use std::{
 };
 
 const REPO_MEMORY_FILENAME: &str = ".repo_memory.md";
-const REPO_MEMORY_TAIL_CHARS: usize = 40_000;
+const REPO_MEMORY_TAIL_CHARS: usize = 16_000;
 const TEMPLATE_FILENAME: &str = "DEVELOPER_MESSAGE_TEMPLATE.md";
 
 pub fn build_devins_context(

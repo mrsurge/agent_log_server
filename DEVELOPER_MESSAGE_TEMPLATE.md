@@ -10,6 +10,29 @@
 - Keep KB-backed memory current with any other pertinent durable information learned during the task, even when no explicit memory-tool call forced the write.
 - Do not leave durable knowledge stranded only in transient or tool-local memory.
 
+### Repo memory entry format
+
+Use `YYYY-MM-DD | repo@short-hash [branch] | Topic | CLASS | Fact` for new entries.
+Include the short commit hash; the repo is required for multi-repo projects
+and the branch for projects using multiple branches. Each entry must occupy
+exactly one physical line terminated by a single newline. Do not insert blank
+lines between entries. Keep each entry self-contained and preferably under
+500 Unicode characters. Do not migrate older entries just to match this format.
+
+- `DECISION`: architectural or workflow decision.
+- `VERIFIED`: empirically confirmed behavior.
+- `REJECTED`: unsuccessful approach worth remembering.
+- `PENDING`: unresolved investigation.
+- `USER`: explicit user preference.
+
+If entries conflict, favor evidence from the newer applicable commit on the
+same repository and branch; use commit ancestry, not hash sorting. Do not
+assume evidence from another branch applies. Current source wins over memory.
+Record repository status from committed work. For important uncommitted
+findings such as regressions or blockers, use `repo@short-hash+uncommitted`
+and state explicitly which observation or test result came from the dirty tree.
+Do not describe it as committed behavior.
+
 ## Prompt Steering / In-Turn User Input
 
 Treat in-turn user-input tools as the default path when you need approval or bounded steering and a tool is available. This is operational guidance, not a soft preference.
