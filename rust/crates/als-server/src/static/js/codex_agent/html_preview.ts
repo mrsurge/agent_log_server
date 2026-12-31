@@ -9,11 +9,13 @@ export function attachHtmlPreviews(row: HTMLElement): void {
     if (!pre || pre.dataset.htmlPreview || !source.trim() || source.length > 128_000) return;
     pre.dataset.htmlPreview = 'true';
     const card = document.createElement('section');
+    card.className = 'als-html-preview';
     card.setAttribute('aria-label', 'HTML preview');
     const controls = document.createElement('div');
+    controls.className = 'als-html-preview-toolbar';
     const details = document.createElement('details');
-    const summary = document.createElement('summary');
-    summary.textContent = 'View source';
+    const sourceView = document.createElement('div');
+    sourceView.hidden = true;
     let frame: HTMLIFrameElement | undefined;
 
     function button(label: string, action: () => void): HTMLButtonElement {
@@ -24,8 +26,18 @@ export function attachHtmlPreviews(row: HTMLElement): void {
       controls.append(element);
       return element;
     }
-    button('Play HTML preview', () => {
-      if (frame) return;
+    const play = button('Play preview', () => {
+      if (frame) {
+        frame.remove();
+        frame = undefined;
+        play.textContent = 'Play preview';
+        delete card.dataset.running;
+        expand.disabled = true;
+        card.style.cssText = '';
+        expand.textContent = 'Expand';
+        if (document.fullscreenElement === card) void document.exitFullscreen().catch(() => {});
+        return;
+      }
       frame = document.createElement('iframe');
       frame.title = 'Generated HTML preview';
       frame.sandbox.add('allow-scripts');
@@ -33,19 +45,20 @@ export function attachHtmlPreviews(row: HTMLElement): void {
       frame.style.cssText = 'display:block;width:100%;height:20rem;border:0;background:white';
       frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' +
         previewPolicy + '"><meta name="viewport" content="width=device-width, initial-scale=1">' + source;
-      card.insertBefore(frame, details);
-      stop.disabled = false;
+      card.insertBefore(frame, sourceView);
+      setSourceVisible(false);
+      play.textContent = 'Stop';
+      card.dataset.running = 'true';
       expand.disabled = false;
     });
-    const stop = button('Stop', () => {
-      frame?.remove();
-      frame = undefined;
-      stop.disabled = true;
-      expand.disabled = true;
-      card.style.cssText = '';
-      expand.textContent = 'Expand';
-      if (document.fullscreenElement === card) void document.exitFullscreen().catch(() => {});
-    });
+    play.className = 'als-html-preview-play';
+    const sourceButton = button('Source', () => setSourceVisible(sourceView.hidden));
+    sourceButton.setAttribute('aria-pressed', 'false');
+    function setSourceVisible(visible: boolean): void {
+      sourceView.hidden = !visible;
+      if (frame) frame.hidden = visible;
+      sourceButton.setAttribute('aria-pressed', String(visible));
+    }
     const expand = button('Expand', () => {
       if (card.style.position === 'fixed') {
         card.style.cssText = '';
@@ -70,10 +83,9 @@ export function attachHtmlPreviews(row: HTMLElement): void {
       if (frame) frame.style.height = full ? 'calc(100dvh - 4rem)' : '20rem';
       expand.textContent = full ? 'Collapse' : 'Expand';
     });
-    stop.disabled = true;
     expand.disabled = true;
     pre.replaceWith(card);
-    details.append(summary, pre);
-    card.append(controls, details);
+    sourceView.append(pre);
+    card.append(controls, sourceView);
   });
 }
