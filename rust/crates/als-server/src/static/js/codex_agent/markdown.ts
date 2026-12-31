@@ -385,6 +385,9 @@ function renderHighlightedFenceHtml(source: unknown, lang: unknown): string {
   if (requestedLang === 'mermaid') {
     return `<pre><code class="language-mermaid">${escapeHtmlText(normalizedSource)}</code></pre>`;
   }
+  if (requestedLang === 'html-preview') {
+    return `<pre><code class="language-html-preview">${escapeHtmlText(normalizedSource)}</code></pre>`;
+  }
   if (typeof hljs === 'undefined') {
     const languageClass = requestedLang ? ` language-${requestedLang}` : '';
     return `<pre><code class="hljs${languageClass}">${escapeHtmlText(normalizedSource)}</code></pre>`;

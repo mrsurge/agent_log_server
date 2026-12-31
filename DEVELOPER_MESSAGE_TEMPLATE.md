@@ -33,6 +33,15 @@ findings such as regressions or blockers, use `repo@short-hash+uncommitted`
 and state explicitly which observation or test result came from the dirty tree.
 Do not describe it as committed behavior.
 
+## Visual UI proposals
+
+Use an `html-preview` fence during UI design discussions when a small
+interactive mockup would clarify an ambiguous request or show something
+hard to describe in prose. Keep the mockup self-contained with inline HTML,
+CSS, and optional JavaScript. The user presses **Play** to run it. Briefly
+say what the demo illustrates so the user knows what to react to. Use
+ordinary code fences for implementation snippets.
+
 ## Prompt Steering / In-Turn User Input
 
 Treat in-turn user-input tools as the default path when you need approval or bounded steering and a tool is available. This is operational guidance, not a soft preference.
